@@ -26,8 +26,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,8 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.highcapable.betterandroid.system.extension.component.disableComponent
@@ -61,6 +64,7 @@ import com.highcapable.yukihookapi.YukiHookAPI
 import com.shacha.gakmod.BuildConfig
 import com.shacha.gakmod.R
 import com.shacha.gakmod.ui.activity.ui.theme.GameAssistKeyModsTheme
+import com.shacha.gakmod.ui.activity.ui.theme.White
 import android.R as Android_R
 
 class MainActivity : AppViewsActivity() {
@@ -110,60 +114,56 @@ class MainActivity : AppViewsActivity() {
         isLauncherIconShowingProvider: () -> Boolean,
         onSetLauncherIconShowing: (Boolean) -> Unit
     ) {
-        val insetsPadding = WindowInsets.statusBars
-            .asPaddingValues()
-            .calculateTopPadding() + WindowInsets.navigationBars
-            .asPaddingValues()
-            .calculateBottomPadding()
-
         // The original switch semantics: checked = hide icon, so we store "hide" as state
         var hideLauncherIcon by remember { mutableStateOf(!isLauncherIconShowingProvider()) }
         LaunchedEffect(Unit) { hideLauncherIcon = !isLauncherIconShowingProvider() }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = insetsPadding)
-        ) {
-            Header(
-                onGithubClick = {
-                    // TODO: open GitHub
-                }
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            StatusCard(
-                isModuleActive = isModuleActive,
-                moduleVersionName = moduleVersionName,
-                executorName = executorName,
-                executorApiLevel = executorApiLevel
-            )
-
-            Spacer(Modifier.height(10.dp))
-
+        Scaffold { insetsPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 10.dp)
+                    .padding(insetsPadding)
             ) {
-                SettingsCard(
-                    hideLauncherIcon = hideLauncherIcon,
-                    onHideLauncherIconChange = { checkedHide ->
-                        hideLauncherIcon = checkedHide
-                        // checkedHide=true => hide icon => isShow=false
-                        onSetLauncherIconShowing(!checkedHide)
+                Header(
+                    onGithubClick = {
+                        // TODO: open GitHub
                     }
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                StatusCard(
+                    isModuleActive = isModuleActive,
+                    moduleVersionName = moduleVersionName,
+                    executorName = executorName,
+                    executorApiLevel = executorApiLevel
                 )
 
                 Spacer(Modifier.height(10.dp))
 
-                PromotionItem(stringRes = R.string.about_module, imageRes = R.mipmap.ic_yukihookapi)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 10.dp)
+                ) {
+                    SettingsCard(
+                        hideLauncherIcon = hideLauncherIcon,
+                        onHideLauncherIconChange = { checkedHide ->
+                            hideLauncherIcon = checkedHide
+                            // checkedHide=true => hide icon => isShow=false
+                            onSetLauncherIconShowing(!checkedHide)
+                        }
+                    )
 
-                Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                PromotionItem(stringRes = R.string.about_module_extension, imageRes = R.mipmap.ic_kavaref)
+                    PromotionItem(stringRes = R.string.about_module, imageRes = R.mipmap.ic_yukihookapi)
+
+                    Spacer(Modifier.height(10.dp))
+
+                    PromotionItem(stringRes = R.string.about_module_extension, imageRes = R.mipmap.ic_kavaref)
+                }
             }
         }
     }
@@ -204,32 +204,30 @@ class MainActivity : AppViewsActivity() {
         executorName: String,
         executorApiLevel: Int
     ) {
-        val bgRes = if (isModuleActive) R.drawable.bg_green_round else R.drawable.bg_dark_round
+        // Compose's painterResource does not support XML <shape> drawables.
+        // We replace the background Image with Modifier.background using the equivalent color and shape.
+        val bgColor = if (isModuleActive) Color(0xFF26A69A) else Color(0x661B1B1B)
         val iconRes = if (isModuleActive) R.mipmap.ic_success else R.mipmap.ic_warn
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 15.dp)
+                .background(color = bgColor, shape = RoundedCornerShape(15.dp))
         ) {
-            Image(
-                painter = painterResource(bgRes),
-                contentDescription = null,
-                modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.FillBounds
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 25.dp, end = 15.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 25.dp, end = 15.dp, top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Image(
+                Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
-                    modifier = Modifier.size(25.dp)
+                    modifier = Modifier.size(25.dp),
+                    tint = White
                 )
-                Spacer(Modifier.size(5.dp))
+                Spacer(Modifier.size(18.dp))
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.Center
@@ -241,33 +239,32 @@ class MainActivity : AppViewsActivity() {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = Color.White,
-                        fontSize = 18.sp
+                        fontSize = 18.sp,
+                        lineHeight = 20.sp
                     )
 
-                    Spacer(Modifier.height(5.dp))
+//                    Spacer(Modifier.height(5.dp))
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.module_version, moduleVersionName),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 13.sp
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.module_version, moduleVersionName),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp,
+                        lineHeight = 26.sp
+                    )
 
-                    Spacer(Modifier.height(5.dp))
 
                     Text(
                         text = "- Your custom text here -",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp
                     )
 
                     if (isModuleActive) {
-                        Spacer(Modifier.height(5.dp))
                         val executorText = if (executorApiLevel > 0)
                             "Activated by $executorName API $executorApiLevel"
                         else "Activated by $executorName"
@@ -276,7 +273,8 @@ class MainActivity : AppViewsActivity() {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            lineHeight = 20.sp
                         )
                     }
                 }
@@ -294,14 +292,9 @@ class MainActivity : AppViewsActivity() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 15.dp)
+                .padding(horizontal = 12.dp)
+                .background(color = Color(0x66E4E4E4), shape = RoundedCornerShape(15.dp))
         ) {
-            Image(
-                painter = painterResource(R.drawable.bg_permotion_round),
-                contentDescription = null,
-                modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.FillBounds
-            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -323,7 +316,8 @@ class MainActivity : AppViewsActivity() {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = textGray,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        lineHeight = 12.sp
                     )
                 }
 
@@ -340,6 +334,7 @@ class MainActivity : AppViewsActivity() {
                         fontSize = 15.sp
                     )
                     Switch(
+                        modifier = Modifier.height(8.dp),
                         checked = hideLauncherIcon,
                         onCheckedChange = onHideLauncherIconChange
                     )
@@ -355,7 +350,7 @@ class MainActivity : AppViewsActivity() {
                     lineHeight = 18.sp
                 )
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
 
                 Text(
                     text = stringResource(R.string.hide_app_icon_on_launcher_notice),
@@ -379,13 +374,8 @@ class MainActivity : AppViewsActivity() {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 15.dp)
+                .background(color = Color(0x66E4E4E4), shape = RoundedCornerShape(15.dp))
         ) {
-            Image(
-                painter = painterResource(R.drawable.bg_permotion_round),
-                contentDescription = null,
-                modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.FillBounds
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -480,4 +470,37 @@ class MainActivity : AppViewsActivity() {
      */
     private val isLauncherIconShowing
         get() = packageManager?.isComponentEnabled(homeComponent) == true
+
+    @Preview(name = "Main - Light", showBackground = true, backgroundColor = 0xFFFFFFFF)
+    @Composable
+    private fun PreviewMainLight() {
+        GameAssistKeyModsTheme(darkTheme = false, dynamicColor = false) {
+            SurfaceBackground(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                PreviewMainContent()
+            }
+        }
+    }
+
+    @Preview(name = "Main - Dark", showBackground = true, backgroundColor = 0xFF2D2D2D)
+    @Composable
+    private fun PreviewMainDark() {
+        GameAssistKeyModsTheme(darkTheme = true, dynamicColor = false) {
+            SurfaceBackground(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                PreviewMainContent()
+            }
+        }
+    }
+
+    @Composable
+    private fun PreviewMainContent() {
+        // Preview-only content: no references to Activity/packageManager/YukiHookAPI.
+        MainScreen(
+            isModuleActive = true,
+            moduleVersionName = "1.0.0",
+            executorName = "LSPosed",
+            executorApiLevel = 0,
+            isLauncherIconShowingProvider = { true },
+            onSetLauncherIconShowing = {}
+        )
+    }
 }
