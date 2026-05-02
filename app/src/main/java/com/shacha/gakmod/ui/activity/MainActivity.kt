@@ -4,325 +4,455 @@ package com.shacha.gakmod.ui.activity
 
 import android.content.ComponentName
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.os.Bundle
-import android.text.TextUtils
-import android.text.util.Linkify
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.MarginLayoutParams
-import android.widget.LinearLayout
+import androidx.activity.compose.setContent
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.core.view.isVisible
-import androidx.core.view.setPadding
-import androidx.core.view.updateMargins
-import androidx.core.view.updatePadding
-import com.shacha.gakmod.BuildConfig
-import com.shacha.gakmod.R
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.highcapable.betterandroid.system.extension.component.disableComponent
 import com.highcapable.betterandroid.system.extension.component.enableComponent
 import com.highcapable.betterandroid.system.extension.component.isComponentEnabled
 import com.highcapable.betterandroid.ui.component.activity.AppViewsActivity
-import com.highcapable.betterandroid.ui.extension.component.base.getThemeAttrsDrawable
-import com.highcapable.betterandroid.ui.extension.view.textColor
-import com.highcapable.betterandroid.ui.extension.view.updateMargins
-import com.highcapable.betterandroid.ui.extension.view.updatePadding
-import com.highcapable.betterandroid.ui.extension.view.updateTypeface
-import com.highcapable.hikage.core.base.Hikageable
-import com.highcapable.hikage.extension.setContentView
-import com.highcapable.hikage.widget.android.widget.ImageView
-import com.highcapable.hikage.widget.android.widget.LinearLayout
-import com.highcapable.hikage.widget.android.widget.Space
-import com.highcapable.hikage.widget.android.widget.TextView
-import com.highcapable.hikage.widget.androidx.core.widget.NestedScrollView
-import com.highcapable.hikage.widget.com.shacha.gakmod.ui.view.MaterialSwitch
 import com.highcapable.yukihookapi.YukiHookAPI
+import com.shacha.gakmod.BuildConfig
+import com.shacha.gakmod.R
+import com.shacha.gakmod.ui.activity.ui.theme.GameAssistKeyModsTheme
 import android.R as Android_R
 
 class MainActivity : AppViewsActivity() {
 
-    private val homeComponent by lazy { ComponentName(packageName, "${BuildConfig.APPLICATION_ID}.Home") } 
+    private val homeComponent by lazy { ComponentName(packageName, "${BuildConfig.APPLICATION_ID}.Home") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Base activity background
+        // Keep existing base activity background (safe even with Compose)
         findViewById<View>(Android_R.id.content).setBackgroundResource(R.color.colorThemeBackground)
 
-        // UI view based on Hikage DSL
-        // See: https://github.com/BetterAndroid/Hikage
-        // Don't like it or want to switch back to XML writing? Can refer to res/layout/activity_main.xml
-        // 不喜欢或者想切换回 XML 写法？可以参考 res/layout/activity_main.xml
-        setContentView {
-            LinearLayout(
-                lparams = LayoutParams(matchParent = true),
-                init = {
-                    orientation = LinearLayout.VERTICAL
+        setContent {
+            GameAssistKeyModsTheme {
+                SurfaceBackground(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    MainScreen(
+                        isModuleActive = YukiHookAPI.Status.isXposedModuleActive,
+                        moduleVersionName = BuildConfig.VERSION_NAME,
+                        executorName = YukiHookAPI.Status.Executor.name,
+                        executorApiLevel = YukiHookAPI.Status.Executor.apiLevel,
+                        isLauncherIconShowingProvider = { isLauncherIconShowing },
+                        onSetLauncherIconShowing = { isShow -> hideOrShowLauncherIcon(isShow) }
+                    )
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun SurfaceBackground(
+        modifier: Modifier = Modifier,
+        color: Color,
+        content: @Composable () -> Unit
+    ) {
+        Box(modifier = modifier.background(color)) { content() }
+    }
+
+    @Composable
+    private fun MainScreen(
+        isModuleActive: Boolean,
+        moduleVersionName: String,
+        executorName: String,
+        executorApiLevel: Int,
+        isLauncherIconShowingProvider: () -> Boolean,
+        onSetLauncherIconShowing: (Boolean) -> Unit
+    ) {
+        val insetsPadding = WindowInsets.statusBars
+            .asPaddingValues()
+            .calculateTopPadding() + WindowInsets.navigationBars
+            .asPaddingValues()
+            .calculateBottomPadding()
+
+        // The original switch semantics: checked = hide icon, so we store "hide" as state
+        var hideLauncherIcon by remember { mutableStateOf(!isLauncherIconShowingProvider()) }
+        LaunchedEffect(Unit) { hideLauncherIcon = !isLauncherIconShowingProvider() }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = insetsPadding)
+        ) {
+            Header(
+                onGithubClick = {
+                    // TODO: open GitHub
+                }
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            StatusCard(
+                isModuleActive = isModuleActive,
+                moduleVersionName = moduleVersionName,
+                executorName = executorName,
+                executorApiLevel = executorApiLevel
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 10.dp)
             ) {
-                LinearLayout(
-                    lparams = LayoutParams(widthMatchParent = true),
-                    init = {
-                        gravity = Gravity.CENTER or Gravity.START
-                        updatePadding(horizontal = 15.dp)
-                        updatePadding(top = 13.dp, bottom = 5.dp)
+                SettingsCard(
+                    hideLauncherIcon = hideLauncherIcon,
+                    onHideLauncherIconChange = { checkedHide ->
+                        hideLauncherIcon = checkedHide
+                        // checkedHide=true => hide icon => isShow=false
+                        onSetLauncherIconShowing(!checkedHide)
                     }
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                PromotionItem(stringRes = R.string.about_module, imageRes = R.mipmap.ic_yukihookapi)
+
+                Spacer(Modifier.height(10.dp))
+
+                PromotionItem(stringRes = R.string.about_module_extension, imageRes = R.mipmap.ic_kavaref)
+            }
+        }
+    }
+
+    @Composable
+    private fun Header(onGithubClick: () -> Unit) {
+        val textGray = MaterialTheme.colorScheme.onSurface
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp)
+                .padding(top = 13.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = textGray,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+            IconButton(onClick = onGithubClick, modifier = Modifier.size(27.dp)) {
+                Image(
+                    painter = painterResource(R.mipmap.ic_github),
+                    contentDescription = "GitHub",
+                    modifier = Modifier.fillMaxSize().alpha(0.85f)
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun StatusCard(
+        isModuleActive: Boolean,
+        moduleVersionName: String,
+        executorName: String,
+        executorApiLevel: Int
+    ) {
+        val bgRes = if (isModuleActive) R.drawable.bg_green_round else R.drawable.bg_dark_round
+        val iconRes = if (isModuleActive) R.mipmap.ic_success else R.mipmap.ic_warn
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp)
+        ) {
+            Image(
+                painter = painterResource(bgRes),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.FillBounds
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 25.dp, end = 15.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(25.dp)
+                )
+                Spacer(Modifier.size(5.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    TextView(
-                        lparams = LayoutParams {
-                            weight = 1f
-                        }
-                    ) {
-                        isSingleLine = true
-                        text = getString(R.string.app_name)
-                        textColor = colorResource(R.color.colorTextGray)
-                        textSize = 25f
-                        updateTypeface(Typeface.BOLD)
+                    Text(
+                        text = stringResource(
+                            if (isModuleActive) R.string.module_is_activated else R.string.module_not_activated
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White,
+                        fontSize = 18.sp
+                    )
+
+                    Spacer(Modifier.height(5.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.module_version, moduleVersionName),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 13.sp
+                        )
                     }
-                    ImageView(
-                        lparams = LayoutParams(27.dp, 27.dp) {
-                            marginEnd = 5.dp
-                        }
-                    ) {
-                        background = getThemeAttrsDrawable(Android_R.attr.selectableItemBackgroundBorderless)
-                        alpha = 0.85f
-                        setImageResource(R.mipmap.ic_github)
-                        imageTintList = stateColorResource(R.color.colorTextGray)
-                        setOnClickListener {
-                            // Do something, e.g., open GitHub page
-                            // 做点什么，比如打开 GitHub 页面
-                        }
-                    }
-                }
-                LinearLayout(
-                    lparams = LayoutParams(widthMatchParent = true) {
-                        updateMargins(horizontal = 15.dp)
-                        updateMargins(top = 10.dp, bottom = 5.dp)
-                    },
-                    init = {
-                        gravity = Gravity.CENTER or Gravity.START
-                        setBackgroundResource(when {
-                            YukiHookAPI.Status.isXposedModuleActive -> R.drawable.bg_green_round
-                            else -> R.drawable.bg_dark_round
-                        })
-                    }
-                ) {
-                    ImageView(
-                        lparams = LayoutParams(25.dp, 25.dp) {
-                            marginStart = 25.dp
-                            marginEnd = 5.dp
-                        }
-                    ) {
-                        setImageResource(when {
-                            YukiHookAPI.Status.isXposedModuleActive -> R.mipmap.ic_success
-                            else -> R.mipmap.ic_warn
-                        })
-                        imageTintList = stateColorResource(R.color.white)
-                    }
-                    LinearLayout(
-                        lparams = LayoutParams(widthMatchParent = true),
-                        init = {
-                            orientation = LinearLayout.VERTICAL
-                            updatePadding(horizontal = 20.dp, vertical = 10.dp)
-                        }
-                    ) {
-                        TextView(
-                            lparams = LayoutParams { 
-                                bottomMargin = 5.dp
-                            }
-                        ) { 
-                            isSingleLine = true
-                            ellipsize = TextUtils.TruncateAt.END
-                            textColor = colorResource(R.color.white)
-                            textSize = 18f
-                            text = stringResource(when {
-                                YukiHookAPI.Status.isXposedModuleActive -> R.string.module_is_activated
-                                else -> R.string.module_not_activated
-                            })
-                        }
-                        LinearLayout(
-                            lparams = LayoutParams {
-                                bottomMargin = 5.dp
-                            },
-                            init = {
-                                gravity = Gravity.CENTER or Gravity.START
-                            }
-                        ) { 
-                            TextView {
-                                alpha = 0.8f
-                                isSingleLine = true
-                                ellipsize = TextUtils.TruncateAt.END
-                                textColor = colorResource(R.color.white)
-                                textSize = 13f
-                                text = stringResource(R.string.module_version, BuildConfig.VERSION_NAME)
-                            }
-                            TextView(
-                                lparams = LayoutParams { 
-                                    leftMargin = 5.dp
-                                }
-                            ) {
-                                setBackgroundResource(R.drawable.bg_orange_round)
-                                updatePadding(horizontal = 5.dp, vertical = 2.dp)
-                                isSingleLine = true
-                                ellipsize = TextUtils.TruncateAt.END
-                                textColor = colorResource(R.color.white)
-                                textSize = 11f
-                                isVisible = false
-                            }
-                        }
-                        TextView {
-                            alpha = 0.8f
-                            isSingleLine = true
-                            ellipsize = TextUtils.TruncateAt.END
-                            textColor = colorResource(R.color.white)
-                            textSize = 13f
-                            text = "- Your custom text here -"
-                        }
-                        TextView(
-                            lparams = LayoutParams { 
-                                topMargin = 5.dp
-                            }
-                        ) {
-                            alpha = 0.6f
-                            isSingleLine = true
-                            ellipsize = TextUtils.TruncateAt.END
-                            textColor = colorResource(R.color.white)
-                            textSize = 11f
-                            text = if (YukiHookAPI.Status.Executor.apiLevel > 0)
-                                "Activated by ${YukiHookAPI.Status.Executor.name} API ${YukiHookAPI.Status.Executor.apiLevel}"
-                            else "Activated by ${YukiHookAPI.Status.Executor.name}"
-                            isVisible = YukiHookAPI.Status.isXposedModuleActive
-                        }
-                    }
-                }
-                NestedScrollView(
-                    lparams = LayoutParams(matchParent = true) {
-                        updateMargins(vertical = 10.dp)
-                    },
-                    init = {
-                        isFillViewport = true
-                        isVerticalFadingEdgeEnabled = true
-                    }
-                ) {
-                    LinearLayout(
-                        lparams = LayoutParams(widthMatchParent = true),
-                        init = {
-                            orientation = LinearLayout.VERTICAL
-                        }
-                    ) {
-                        LinearLayout(
-                            lparams = LayoutParams(widthMatchParent = true) {
-                                updateMargins(horizontal = 15.dp)
-                            },
-                            init = {
-                                orientation = LinearLayout.VERTICAL
-                                gravity = Gravity.CENTER or Gravity.START
-                                setBackgroundResource(R.drawable.bg_permotion_round)
-                                updatePadding(left = 15.dp, top = 15.dp, right = 15.dp)
-                            }
-                        ) {
-                            LinearLayout(
-                                lparams = LayoutParams(widthMatchParent = true),
-                                init = {
-                                    gravity = Gravity.CENTER or Gravity.START
-                                }
-                            ) {
-                                ImageView(
-                                    lparams = LayoutParams(15.dp, 15.dp) {
-                                        marginEnd = 10.dp
-                                    }
-                                ) {
-                                    setImageResource(R.mipmap.ic_home)
-                                }
-                                TextView(
-                                    lparams = LayoutParams(widthMatchParent = true)
-                                ) {
-                                    alpha = 0.85f
-                                    isSingleLine = true
-                                    text = stringResource(R.string.display_settings)
-                                    textColor = colorResource(R.color.colorTextGray)
-                                    textSize = 12f
-                                }
-                            }
-                            MaterialSwitch(
-                                lparams = LayoutParams(widthMatchParent = true)
-                            ) {
-                                text = stringResource(R.string.hide_app_icon_on_launcher)
-                                isAllCaps = false
-                                textColor = colorResource(R.color.colorTextGray)
-                                textSize = 15f
-                                isChecked = !isLauncherIconShowing
-                                setOnCheckedChangeListener { button, isChecked ->
-                                    if (button.isPressed) hideOrShowLauncherIcon(!isChecked)
-                                }
-                            }
-                            TextView(
-                                lparams = LayoutParams(widthMatchParent = true) {
-                                    bottomMargin = 10.dp
-                                }
-                            ) {
-                                alpha = 0.6f
-                                setLineSpacing(6f, 1f)
-                                text = stringResource(R.string.hide_app_icon_on_launcher_tip)
-                                textColor = colorResource(R.color.colorTextDark)
-                                textSize = 12f
-                            }
-                            TextView(
-                                lparams = LayoutParams(widthMatchParent = true) {
-                                    bottomMargin = 10.dp
-                                }
-                            ) {
-                                alpha = 0.6f
-                                setLineSpacing(6f, 1f)
-                                text = stringResource(R.string.hide_app_icon_on_launcher_notice)
-                                textColor = 0xFFFF5722.toInt()
-                                textSize = 12f
-                            }
-                        }
-                        Space(lparams = LayoutParams(height = 10.dp))
-                        Layout(createPromotionItem(R.string.about_module, R.mipmap.ic_yukihookapi))
-                        Space(lparams = LayoutParams(height = 10.dp))
-                        Layout(createPromotionItem(R.string.about_module_extension, R.mipmap.ic_kavaref))
+
+                    Spacer(Modifier.height(5.dp))
+
+                    Text(
+                        text = "- Your custom text here -",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp
+                    )
+
+                    if (isModuleActive) {
+                        Spacer(Modifier.height(5.dp))
+                        val executorText = if (executorApiLevel > 0)
+                            "Activated by $executorName API $executorApiLevel"
+                        else "Activated by $executorName"
+                        Text(
+                            text = executorText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
         }
     }
 
-    private fun createPromotionItem(
-        @StringRes stringResource: Int,
-        @DrawableRes imageResource: Int
-    ) = Hikageable<MarginLayoutParams> {
-        LinearLayout(
-            lparams = LayoutParams(widthMatchParent = true) {
-                updateMargins(left = 15.dp, right = 15.dp)
-            },
-            init = {
-                gravity = Gravity.CENTER or Gravity.START
-                setBackgroundResource(R.drawable.bg_permotion_round)
-                setPadding(10.dp)
-            }
+    @Composable
+    private fun SettingsCard(
+        hideLauncherIcon: Boolean,
+        onHideLauncherIconChange: (Boolean) -> Unit
+    ) {
+        val textGray = MaterialTheme.colorScheme.onSurface
+        val textDark = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp)
         ) {
-            ImageView(
-                lparams = LayoutParams(35.dp, 35.dp) {
-                    marginEnd = 10.dp
+            Image(
+                painter = painterResource(R.drawable.bg_permotion_round),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.FillBounds
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 15.dp, vertical = 15.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Image(
+                        painter = painterResource(R.mipmap.ic_home),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        text = stringResource(R.string.display_settings),
+                        modifier = Modifier.alpha(0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = textGray,
+                        fontSize = 12.sp
+                    )
                 }
-            ) {
-                setImageResource(imageResource)
-            }
-            TextView(
-                lparams = LayoutParams(widthMatchParent = true)
-            ) {
-                autoLinkMask = Linkify.WEB_URLS
-                ellipsize = TextUtils.TruncateAt.END
-                maxLines = 2
-                setLineSpacing(6f, 1f)
-                text = stringResource(stringResource)
-                textColor = colorResource(R.color.colorTextGray)
-                textSize = 11f
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.hide_app_icon_on_launcher),
+                        modifier = Modifier.weight(1f),
+                        color = textGray,
+                        fontSize = 15.sp
+                    )
+                    Switch(
+                        checked = hideLauncherIcon,
+                        onCheckedChange = onHideLauncherIconChange
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = stringResource(R.string.hide_app_icon_on_launcher_tip),
+                    modifier = Modifier.alpha(0.6f),
+                    color = textDark,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = stringResource(R.string.hide_app_icon_on_launcher_notice),
+                    modifier = Modifier.alpha(0.6f),
+                    color = Color(0xFFFF5722),
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
             }
         }
+    }
+
+    @Composable
+    private fun PromotionItem(
+        @StringRes stringRes: Int,
+        @DrawableRes imageRes: Int
+    ) {
+        val textColor = MaterialTheme.colorScheme.onSurface
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp)
+        ) {
+            Image(
+                painter = painterResource(R.drawable.bg_permotion_round),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.FillBounds
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(imageRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(35.dp)
+                )
+                Spacer(Modifier.size(10.dp))
+
+                val rawText = stringResource(stringRes)
+                val annotated = remember(rawText, textColor) {
+                    buildUrlAnnotatedString(
+                        text = rawText,
+                        linkStyle = SpanStyle(
+                            color = textColor,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    )
+                }
+
+                Text(
+                    text = annotated,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(
+                        color = textColor,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp
+                    )
+                )
+            }
+        }
+    }
+
+    private fun buildUrlAnnotatedString(text: String, linkStyle: SpanStyle): AnnotatedString {
+        // Rough equivalent of Linkify.WEB_URLS for typical http(s) + www.* links.
+        val urlRegex = Regex(
+            pattern = "((?:https?://|www\\.)[\\w\\-]+(?:\\.[\\w\\-]+)+(?:/[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]*)?)",
+            option = RegexOption.IGNORE_CASE
+        )
+
+        return AnnotatedString.Builder().apply {
+            var lastIndex = 0
+            for (m in urlRegex.findAll(text)) {
+                val start = m.range.first
+                val endExclusive = m.range.last + 1
+
+                if (start > lastIndex) append(text.substring(lastIndex, start))
+
+                val rawUrl = m.value
+                val normalizedUrl = if (rawUrl.startsWith("http", ignoreCase = true)) rawUrl else "https://$rawUrl"
+
+                // Attach a clickable URL annotation (handled by Text automatically)
+                pushLink(LinkAnnotation.Url(url = normalizedUrl))
+                pushStyle(linkStyle)
+                append(rawUrl)
+                pop() // style
+                pop() // link
+
+                lastIndex = endExclusive
+            }
+            if (lastIndex < text.length) append(text.substring(lastIndex))
+        }.toAnnotatedString()
     }
 
     /**
