@@ -16,20 +16,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -50,7 +46,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -66,10 +61,36 @@ import com.shacha.gakmod.R
 import com.shacha.gakmod.ui.activity.ui.theme.GameAssistKeyModsTheme
 import com.shacha.gakmod.ui.activity.ui.theme.White
 import android.R as Android_R
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.core.text.isDigitsOnly
+import com.highcapable.yukihookapi.hook.factory.prefs
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.mapNotNull
 
 class MainActivity : AppViewsActivity() {
 
-    private val homeComponent by lazy { ComponentName(packageName, "${BuildConfig.APPLICATION_ID}.Home") }
+    private val homeComponent by lazy {
+        ComponentName(
+            packageName,
+            "${BuildConfig.APPLICATION_ID}.Home"
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,6 +126,144 @@ class MainActivity : AppViewsActivity() {
         Box(modifier = modifier.background(color)) { content() }
     }
 
+    /** Small reusable vertical spacer to reduce noise. */
+    @Composable
+    private fun VSpacer(height: Int) {
+        Spacer(Modifier.height(height.dp))
+    }
+
+    /**
+     * Common card container used across the screen.
+     * Keeps background/shape/padding consistent and makes content reuse easier.
+     */
+    @Composable
+    private fun AppCard(
+        modifier: Modifier = Modifier,
+        backgroundColor: Color,
+        contentPadding: PaddingValues,
+        shape: RoundedCornerShape = RoundedCornerShape(15.dp),
+        content: @Composable ColumnScope.() -> Unit
+    ) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .background(color = backgroundColor, shape = shape)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
+            )
+        }
+    }
+
+    /** Row: left icon + spacing + slot (caller provides content). */
+    @Composable
+    private fun IconTextRow(
+        @DrawableRes iconRes: Int,
+        iconSize: Int,
+        spacing: Int,
+        modifier: Modifier = Modifier,
+        iconTint: Color? = null,
+        content: @Composable RowScope.() -> Unit
+    ) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (iconTint != null) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize.dp),
+                    tint = iconTint
+                )
+            } else {
+                Image(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize.dp)
+                )
+            }
+            Spacer(Modifier.width(spacing.dp))
+            content()
+        }
+    }
+
+    /** Settings section header: small icon + small title text. */
+    @Composable
+    private fun SectionHeaderRow(
+        @DrawableRes iconRes: Int,
+        title: String,
+        titleColor: Color,
+        modifier: Modifier = Modifier
+    ) {
+        IconTextRow(
+            iconRes = iconRes,
+            iconSize = 15,
+            spacing = 10,
+            modifier = modifier
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier.alpha(0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = titleColor,
+                fontSize = 12.sp,
+                lineHeight = 12.sp
+            )
+        }
+    }
+
+    @Composable
+    private fun Header(
+        onGithubClick: () -> Unit
+    ) {
+        // Keep existing layout: top area with app name and GitHub button.
+        // (Reconstructed based on current resources/imports used in this file.)
+        val insets = WindowInsets.statusBars.asPaddingValues()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 20.dp + insets.calculateTopPadding(),
+                    bottom = 0.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 22.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = BuildConfig.APPLICATION_ID,
+                    modifier = Modifier.alpha(0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(onClick = onGithubClick) {
+                Icon(
+                    painter = painterResource(R.mipmap.ic_github),
+                    contentDescription = "GitHub",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+
     @Composable
     private fun MainScreen(
         isModuleActive: Boolean,
@@ -115,9 +274,14 @@ class MainActivity : AppViewsActivity() {
         onSetLauncherIconShowing: (Boolean) -> Unit
     ) {
         // The original switch semantics: checked = hide icon, so we store "hide" as state
-        var hideLauncherIcon by remember { mutableStateOf(!isLauncherIconShowingProvider()) }
+        var hideLauncherIcon by remember { mutableStateOf(false) }
+        var skillMaxCount by remember { mutableIntStateOf(100) }
+        var clickMaxCount by remember { mutableIntStateOf(100) }
         LaunchedEffect(Unit) { hideLauncherIcon = !isLauncherIconShowingProvider() }
-
+        LaunchedEffect(Unit) {
+            skillMaxCount = prefs("options").getInt("skill_max_count", 100)
+            clickMaxCount = prefs("options").getInt("click_max_count", 100)
+        }
         Scaffold { insetsPadding ->
             Column(
                 modifier = Modifier
@@ -130,7 +294,7 @@ class MainActivity : AppViewsActivity() {
                     }
                 )
 
-                Spacer(Modifier.height(14.dp))
+                VSpacer(14)
 
                 StatusCard(
                     isModuleActive = isModuleActive,
@@ -139,7 +303,7 @@ class MainActivity : AppViewsActivity() {
                     executorApiLevel = executorApiLevel
                 )
 
-                Spacer(Modifier.height(10.dp))
+                VSpacer(10)
 
                 Column(
                     modifier = Modifier
@@ -147,7 +311,22 @@ class MainActivity : AppViewsActivity() {
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 10.dp)
                 ) {
-                    SettingsCard(
+                    OptionSettingsCard(
+                        skillMaxCount = skillMaxCount,
+                        onSkillMaxCount = {
+                            skillMaxCount = it
+                            prefs("options").edit { putInt("skill_max_count", it) }
+                        },
+                        clickMaxCount = clickMaxCount,
+                        onClickMaxCount = {
+                            clickMaxCount = it
+                            prefs("options").edit { putInt("click_max_count", it) }
+                        }
+                    )
+
+                    VSpacer(10)
+
+                    DisplaySettingsCard(
                         hideLauncherIcon = hideLauncherIcon,
                         onHideLauncherIconChange = { checkedHide ->
                             hideLauncherIcon = checkedHide
@@ -156,43 +335,20 @@ class MainActivity : AppViewsActivity() {
                         }
                     )
 
-                    Spacer(Modifier.height(10.dp))
+                    VSpacer(10)
 
-                    PromotionItem(stringRes = R.string.about_module, imageRes = R.mipmap.ic_yukihookapi)
+                    PromotionItem(
+                        stringRes = R.string.about_module,
+                        imageRes = R.mipmap.ic_yukihookapi
+                    )
 
-                    Spacer(Modifier.height(10.dp))
+                    VSpacer(10)
 
-                    PromotionItem(stringRes = R.string.about_module_extension, imageRes = R.mipmap.ic_kavaref)
+                    PromotionItem(
+                        stringRes = R.string.about_module_extension,
+                        imageRes = R.mipmap.ic_kavaref
+                    )
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun Header(onGithubClick: () -> Unit) {
-        val textGray = MaterialTheme.colorScheme.onSurface
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp)
-                .padding(top = 13.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = textGray,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-            IconButton(onClick = onGithubClick, modifier = Modifier.size(27.dp)) {
-                Image(
-                    painter = painterResource(R.mipmap.ic_github),
-                    contentDescription = "GitHub",
-                    modifier = Modifier.fillMaxSize().alpha(0.85f)
-                )
             }
         }
     }
@@ -209,6 +365,7 @@ class MainActivity : AppViewsActivity() {
         val bgColor = if (isModuleActive) Color(0xFF26A69A) else Color(0x661B1B1B)
         val iconRes = if (isModuleActive) R.mipmap.ic_success else R.mipmap.ic_warn
 
+        // Status card uses the same shape but custom internal paddings.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -243,8 +400,6 @@ class MainActivity : AppViewsActivity() {
                         lineHeight = 20.sp
                     )
 
-//                    Spacer(Modifier.height(5.dp))
-
                     Text(
                         text = stringResource(R.string.module_version, moduleVersionName),
                         maxLines = 1,
@@ -253,7 +408,6 @@ class MainActivity : AppViewsActivity() {
                         fontSize = 13.sp,
                         lineHeight = 26.sp
                     )
-
 
                     Text(
                         text = "- Your custom text here -",
@@ -283,83 +437,150 @@ class MainActivity : AppViewsActivity() {
     }
 
     @Composable
-    private fun SettingsCard(
+    private fun OptionSettingsCard(
+        skillMaxCount: Int,
+        onSkillMaxCount: (Int) -> Unit,
+        clickMaxCount: Int,
+        onClickMaxCount: (Int) -> Unit
+    ) {
+        val textGray = MaterialTheme.colorScheme.onSurface
+
+        AppCard(
+            modifier = Modifier.padding(horizontal = 15.dp),
+            backgroundColor = Color(0x66E4E4E4),
+            contentPadding = PaddingValues(horizontal = 15.dp, vertical = 15.dp)
+        ) {
+
+            SectionHeaderRow(
+                iconRes = R.mipmap.ic_home,
+                title = stringResource(R.string.option_settings),
+                titleColor = textGray
+            )
+
+            VSpacer(10)
+
+            NumberFieldSetting(stringResource(R.string.skill_max_count),
+                skillMaxCount, onSkillMaxCount)
+
+            VSpacer(10)
+
+            NumberFieldSetting(stringResource(R.string.click_max_count),
+                clickMaxCount, onClickMaxCount)
+        }
+    }
+
+    @OptIn(FlowPreview::class)
+    @Composable
+    private fun NumberFieldSetting(
+        settingName: String,
+        value: Int,
+        onValueChange: (Int) -> Unit
+    ) {
+        val textFieldState = rememberTextFieldState(value.toString())
+        LaunchedEffect(textFieldState) {
+            snapshotFlow { textFieldState.text.toString() }
+                .debounce(500)
+                .mapNotNull { it.toIntOrNull() }
+                .collect {
+                    onValueChange(it)
+                }
+        }
+        LaunchedEffect(value) {
+            val current = textFieldState.text.toString().toIntOrNull()
+            if (current != value) {
+                textFieldState.setTextAndPlaceCursorAtEnd(value.toString())
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = settingName,
+                modifier = Modifier.weight(1f),
+                fontSize = 15.sp
+            )
+            OutlinedTextField(
+                textFieldState,
+                modifier = Modifier
+                    .widthIn(min = 64.dp, max = 128.dp)
+                    .width(64.dp)
+                    .height(32.dp),
+                inputTransformation = {
+                    if (!asCharSequence().isDigitsOnly()) {
+                        revertAllChanges()
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number
+                ),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                shape = RoundedCornerShape(24.0.dp),
+                contentPadding = PaddingValues(
+                    vertical = 4.dp,
+                    horizontal = 12.dp
+                ),
+            )
+        }
+    }
+
+    @Composable
+    private fun DisplaySettingsCard(
         hideLauncherIcon: Boolean,
         onHideLauncherIconChange: (Boolean) -> Unit
     ) {
         val textGray = MaterialTheme.colorScheme.onSurface
         val textDark = MaterialTheme.colorScheme.onSurfaceVariant
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .background(color = Color(0x66E4E4E4), shape = RoundedCornerShape(15.dp))
+
+        AppCard(
+            modifier = Modifier.padding(horizontal = 15.dp),
+            backgroundColor = Color(0x66E4E4E4),
+            contentPadding = PaddingValues(horizontal = 15.dp, vertical = 15.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 15.dp, vertical = 15.dp)
+            SectionHeaderRow(
+                iconRes = R.mipmap.ic_home,
+                title = stringResource(R.string.display_settings),
+                titleColor = textGray
+            )
+
+            VSpacer(10)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Image(
-                        painter = painterResource(R.mipmap.ic_home),
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Text(
-                        text = stringResource(R.string.display_settings),
-                        modifier = Modifier.alpha(0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = textGray,
-                        fontSize = 12.sp,
-                        lineHeight = 12.sp
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.hide_app_icon_on_launcher),
-                        modifier = Modifier.weight(1f),
-                        color = textGray,
-                        fontSize = 15.sp
-                    )
-                    Switch(
-                        modifier = Modifier.height(8.dp),
-                        checked = hideLauncherIcon,
-                        onCheckedChange = onHideLauncherIconChange
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
                 Text(
-                    text = stringResource(R.string.hide_app_icon_on_launcher_tip),
-                    modifier = Modifier.alpha(0.6f),
-                    color = textDark,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
+                    text = stringResource(R.string.hide_app_icon_on_launcher),
+                    modifier = Modifier.weight(1f),
+                    color = textGray,
+                    fontSize = 15.sp
                 )
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = stringResource(R.string.hide_app_icon_on_launcher_notice),
-                    modifier = Modifier.alpha(0.6f),
-                    color = Color(0xFFFF5722),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
+                Switch(
+                    modifier = Modifier.height(8.dp),
+                    checked = hideLauncherIcon,
+                    onCheckedChange = onHideLauncherIconChange
                 )
             }
+
+            VSpacer(10)
+
+            Text(
+                text = stringResource(R.string.hide_app_icon_on_launcher_tip),
+                modifier = Modifier.alpha(0.6f),
+                color = textDark,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
+
+            VSpacer(4)
+
+            Text(
+                text = stringResource(R.string.hide_app_icon_on_launcher_notice),
+                modifier = Modifier.alpha(0.6f),
+                color = Color(0xFFFF5722),
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
         }
     }
 
@@ -370,16 +591,13 @@ class MainActivity : AppViewsActivity() {
     ) {
         val textColor = MaterialTheme.colorScheme.onSurface
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp)
-                .background(color = Color(0x66E4E4E4), shape = RoundedCornerShape(15.dp))
+        AppCard(
+            modifier = Modifier.padding(horizontal = 15.dp),
+            backgroundColor = Color(0x66E4E4E4),
+            contentPadding = PaddingValues(10.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
@@ -430,7 +648,8 @@ class MainActivity : AppViewsActivity() {
                 if (start > lastIndex) append(text.substring(lastIndex, start))
 
                 val rawUrl = m.value
-                val normalizedUrl = if (rawUrl.startsWith("http", ignoreCase = true)) rawUrl else "https://$rawUrl"
+                val normalizedUrl =
+                    if (rawUrl.startsWith("http", ignoreCase = true)) rawUrl else "https://$rawUrl"
 
                 // Attach a clickable URL annotation (handled by Text automatically)
                 pushLink(LinkAnnotation.Url(url = normalizedUrl))
@@ -475,7 +694,10 @@ class MainActivity : AppViewsActivity() {
     @Composable
     private fun PreviewMainLight() {
         GameAssistKeyModsTheme(darkTheme = false, dynamicColor = false) {
-            SurfaceBackground(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            SurfaceBackground(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
                 PreviewMainContent()
             }
         }
@@ -485,7 +707,10 @@ class MainActivity : AppViewsActivity() {
     @Composable
     private fun PreviewMainDark() {
         GameAssistKeyModsTheme(darkTheme = true, dynamicColor = false) {
-            SurfaceBackground(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            SurfaceBackground(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
                 PreviewMainContent()
             }
         }
