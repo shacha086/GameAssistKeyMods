@@ -3,6 +3,7 @@
 package com.shacha.gakmod.ui.activity
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
@@ -42,8 +43,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
@@ -82,6 +81,10 @@ import com.highcapable.yukihookapi.hook.factory.prefs
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapNotNull
+import androidx.core.net.toUri
+import com.shacha.gakmod.util.buildUrlAnnotatedString
+import com.shacha.gakmod.util.getProp
+import kotlin.getValue
 
 class MainActivity : AppViewsActivity() {
 
@@ -290,7 +293,8 @@ class MainActivity : AppViewsActivity() {
             ) {
                 Header(
                     onGithubClick = {
-                        // TODO: open GitHub
+                        val url = "https://github.com/shacha086/GameAssistKeyMods"
+                        startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                     }
                 )
 
@@ -364,7 +368,13 @@ class MainActivity : AppViewsActivity() {
         // We replace the background Image with Modifier.background using the equivalent color and shape.
         val bgColor = if (isModuleActive) Color(0xFF26A69A) else Color(0x661B1B1B)
         val iconRes = if (isModuleActive) R.mipmap.ic_success else R.mipmap.ic_warn
-
+        var systemVersion by remember { mutableStateOf("Unknown System") }
+        LaunchedEffect(Unit) {
+            val version = getProp("ro.oplus.theme.version")
+            version?.let {
+                systemVersion = "ColorOS ${version.take(2)}"
+            }
+        }
         // Status card uses the same shape but custom internal paddings.
         Box(
             modifier = Modifier
@@ -410,7 +420,7 @@ class MainActivity : AppViewsActivity() {
                     )
 
                     Text(
-                        text = "- Your custom text here -",
+                        text = "Running on $systemVersion",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = Color.White.copy(alpha = 0.8f),
@@ -459,13 +469,17 @@ class MainActivity : AppViewsActivity() {
 
             VSpacer(10)
 
-            NumberFieldSetting(stringResource(R.string.skill_max_count),
-                skillMaxCount, onSkillMaxCount)
+            NumberFieldSetting(
+                stringResource(R.string.skill_max_count),
+                skillMaxCount, onSkillMaxCount
+            )
 
             VSpacer(10)
 
-            NumberFieldSetting(stringResource(R.string.click_max_count),
-                clickMaxCount, onClickMaxCount)
+            NumberFieldSetting(
+                stringResource(R.string.click_max_count),
+                clickMaxCount, onClickMaxCount
+            )
         }
     }
 
@@ -630,38 +644,6 @@ class MainActivity : AppViewsActivity() {
                 )
             }
         }
-    }
-
-    private fun buildUrlAnnotatedString(text: String, linkStyle: SpanStyle): AnnotatedString {
-        // Rough equivalent of Linkify.WEB_URLS for typical http(s) + www.* links.
-        val urlRegex = Regex(
-            pattern = "((?:https?://|www\\.)[\\w\\-]+(?:\\.[\\w\\-]+)+(?:/[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]*)?)",
-            option = RegexOption.IGNORE_CASE
-        )
-
-        return AnnotatedString.Builder().apply {
-            var lastIndex = 0
-            for (m in urlRegex.findAll(text)) {
-                val start = m.range.first
-                val endExclusive = m.range.last + 1
-
-                if (start > lastIndex) append(text.substring(lastIndex, start))
-
-                val rawUrl = m.value
-                val normalizedUrl =
-                    if (rawUrl.startsWith("http", ignoreCase = true)) rawUrl else "https://$rawUrl"
-
-                // Attach a clickable URL annotation (handled by Text automatically)
-                pushLink(LinkAnnotation.Url(url = normalizedUrl))
-                pushStyle(linkStyle)
-                append(rawUrl)
-                pop() // style
-                pop() // link
-
-                lastIndex = endExclusive
-            }
-            if (lastIndex < text.length) append(text.substring(lastIndex))
-        }.toAnnotatedString()
     }
 
     /**
