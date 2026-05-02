@@ -54,7 +54,7 @@ class HookEntry : IYukiHookXposedInit {
                         YLog.info("Successfully hooked initListener, modifying seek bar")
                         val setMax = seekBar.javaClass.resolve().firstMethodOrNull {
                             name = "setMax"
-                            parameters(Int::class.javaPrimitiveType!!)
+                            parameters(Int::class.java)
                         }?.of(seekBar) ?: run {
                             YLog.error("Failed to find setMax method")
                             return@after
